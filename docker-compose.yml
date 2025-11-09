@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # ------------------- PostgreSQL -------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: neurosync-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neurosync}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neuro123}
+      POSTGRES_DB: ${POSTGRES_DB:-neurosync}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neurosync}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ------------------- Redis -------------------
+  redis:
+    image: redis:7-alpine
+    container_name: neurosync-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ------------------- Backend -------------------
+  backend:
+    image: neurosync-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: neurosync-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/neurosync
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-neurosync}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-neuro123}
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      # ✅ Mount built JAR into container at runtime
+      - ./backend/target/neurosync-backend-1.0.0.jar:/app/app.jar
+    healthcheck:
+      # ✅ Replaced curl (missing) with wget (available)
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health | grep -q 'UP' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # ------------------- Frontend -------------------
+  frontend:
+    image: neurosync-frontend:latest
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: neurosync-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+# ------------------- Volumes -------------------
+volumes:
+  postgres_data:
+  redis_data:
