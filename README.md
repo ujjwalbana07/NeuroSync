@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # 🧠 NeuroSync-MCP — Developer Productivity AI
 
 NeuroSync automatically understands what a developer is working on by pulling **real-time development context** from GitHub APIs, Hacker News, and local file systems via MCP (Model Context Protocol).
